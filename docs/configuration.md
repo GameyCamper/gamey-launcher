@@ -57,6 +57,10 @@ The settings in this section control the general behavior of the launcher.
 - [OnLaunch](#onlaunch)
 - [ResetOnBack](#resetonback)
 - [MouseSelect](#mouseselect)
+- [MouseSelectDefaultIcon](#mouseselectdefaulticon)
+- [MouseSelectHandIcon](#mouseselecthandicon)
+- [MouseSelectWaitIcon](#mouseselectwaiticon)
+- [MouseSelectIconSize](#mouseselecticonsize)
 - [InhibitOSScreensaver](#inhibitosscreensaver)
 - [StartupCmd](#startupcmd)
 - [QuitCmd](#quitcmd)
@@ -96,9 +100,23 @@ Defines whether Flex Launcher will remember the previous entry position when goi
 Default: false
 
 ##### MouseSelect
-Defines whether the left mouse button can be used to select the highlighted entry. This setting is intended to support gyroscopic mouse devices where the enter/ok button functions as a mouse left click instead of the keyboard enter button. This setting is a boolean "true" or "false".
+Defines whether the mouse can be used to control Flex Launcher. If set to true, the mouse pointer is displayed, moving the pointer over an entry moves the highlight to that entry, and clicking on an entry selects it. Clicking anywhere else has no effect. Right-clicking goes back to the previous menu, if there is one. The pointer changes to a hand while over an entry, and to a busy cursor while a program is starting. This setting is a boolean "true" or "false". It is intended to support mice and mouse-like devices, such as gyroscopic or air mice.
 
 Default: false
+
+##### MouseSelectDefaultIcon
+When [MouseSelect](#mouseselect) is enabled, this setting defines a custom image to use for the default mouse pointer. The value should be a path to an image file (PNG, JPEG, or WebP). The pointer hotspot is placed at the center of the image. If this setting is omitted, the system default pointer is used.
+
+##### MouseSelectHandIcon
+When [MouseSelect](#mouseselect) is enabled, this setting defines a custom image to use for the hand pointer, which is shown while hovering over an entry. The value should be a path to an image file (PNG, JPEG, or WebP). The pointer hotspot is placed at the center of the image. If this setting is omitted, the system hand pointer is used.
+
+##### MouseSelectWaitIcon
+When [MouseSelect](#mouseselect) is enabled, this setting defines a custom image to use for the busy pointer, which is shown while a launched program is starting. The value should be a path to an image file (PNG, JPEG, or WebP). The pointer hotspot is placed at the center of the image. If this setting is omitted, the system busy pointer is used.
+
+##### MouseSelectIconSize
+Sets the size in pixels of the custom mouse cursor images defined by [MouseSelectDefaultIcon](#mouseselectdefaulticon), [MouseSelectHandIcon](#mouseselecthandicon), and [MouseSelectWaitIcon](#mouseselectwaiticon). Images are scaled to fit within a square of this size, preserving their aspect ratio, and are centered on it. Must be an integer between 0 and 256. Set to 0 to use the images at their original size. This setting only applies to custom cursor images.
+
+Default: 0
 
 ##### InhibitOSScreensaver
 Defines whether Flex Launcher will prevent your default OS screensaver from activating while it is running. On Windows, this will also inhibit any power saving features as well (e.g. autosleep). This setting is a boolean "true" or "false".

@@ -38,6 +38,7 @@
 #define APPLICATION_WAIT_PERIOD 100
 #define MIN_APPLICATION_TIMEOUT 3
 #define MAX_APPLICATION_TIMEOUT 30
+#define MAX_MOUSE_ICON_SIZE 256
 
 // Special commands
 #define SCMD_SELECT ":select"
@@ -280,6 +281,10 @@ typedef struct {
     bool wrap_entries;
     bool reset_on_back;
     bool mouse_select;
+    char *mouse_default_icon;
+    char *mouse_hand_icon;
+    char *mouse_wait_icon;
+    Uint16 mouse_icon_size;
     bool inhibit_os_screensaver;
     char *startup_cmd;
     char *quit_cmd;

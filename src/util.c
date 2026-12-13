@@ -154,6 +154,17 @@ int config_handler(void *user, const char *section, const char *name, const char
             convert_bool(value, &config.reset_on_back);
         else if (MATCH(name, SETTING_MOUSE_SELECT))
             convert_bool(value, &config.mouse_select);
+        else if (MATCH(name, SETTING_MOUSE_SELECT_DEFAULT_ICON))
+            config.mouse_default_icon = strdup(value);
+        else if (MATCH(name, SETTING_MOUSE_SELECT_HAND_ICON))
+            config.mouse_hand_icon = strdup(value);
+        else if (MATCH(name, SETTING_MOUSE_SELECT_WAIT_ICON))
+            config.mouse_wait_icon = strdup(value);
+        else if (MATCH(name, SETTING_MOUSE_SELECT_ICON_SIZE)) {
+            int mouse_icon_size = atoi(value);
+            if (mouse_icon_size >= 0 && mouse_icon_size <= MAX_MOUSE_ICON_SIZE)
+                config.mouse_icon_size = (Uint16) mouse_icon_size;
+        }
         else if (MATCH(name, SETTING_INHIBIT_OS_SCREENSAVER))
             convert_bool(value, &config.inhibit_os_screensaver);
         else if (MATCH(name, SETTING_STARTUP_CMD))

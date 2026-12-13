@@ -19,6 +19,11 @@
 static void init_sdl(void);
 static void init_sdl_image(void);
 static void create_window(void);
+static SDL_Cursor *load_mouse_cursor(const char *path, SDL_SystemCursor fallback);
+static SDL_Surface *scale_cursor_surface(SDL_Surface *surface, int size);
+static void init_mouse_cursors(void);
+static void set_mouse_cursor(SDL_Cursor *cursor);
+static void restore_mouse_cursor(void);
 static void init_sdl_ttf(void);
 static int load_menu(Menu *menu, bool set_back_menu, bool reset_position);
 static int load_menu_by_name(const char *menu_name, bool set_back_menu, bool reset_position);
@@ -36,6 +41,7 @@ static void load_submenu(const char *submenu);
 static void load_back_menu(Menu *menu);
 static void draw_screen(void);
 static void handle_keypress(SDL_Keysym *key);
+static bool select_entry_at(int x, int y);
 static void execute_command(const char *command);
 static void poll_gamepad(void);
 static void init_gamepad(Gamepad **gamepad, int device_index);
@@ -116,6 +122,10 @@ Config config = {
     .wrap_entries                     = DEFAULT_WRAP_ENTRIES,
     .reset_on_back                    = DEFAULT_RESET_ON_BACK,
     .mouse_select                     = DEFAULT_MOUSE_SELECT,
+    .mouse_default_icon               = NULL,
+    .mouse_hand_icon                  = NULL,
+    .mouse_wait_icon                  = NULL,
+    .mouse_icon_size                  = 0,
     .inhibit_os_screensaver           = DEFAULT_INHIBIT_OS_SCREENSAVER,
     .startup_cmd                      = NULL,
     .quit_cmd                         = NULL,
@@ -161,6 +171,9 @@ State state = { false };
 // Global variables
 SDL_Window *window                    = NULL;
 SDL_Renderer *renderer                = NULL;
+SDL_Cursor *cursor_default            = NULL;
+SDL_Cursor *cursor_hand               = NULL;
+SDL_Cursor *cursor_wait               = NULL;
 SDL_Texture *background_texture       = NULL;
 SDL_Texture *background_overlay       = NULL;
 Menu *default_menu                    = NULL;
@@ -225,7 +238,8 @@ static void create_window()
              );
     if (window == NULL)
         log_fatal("Could not create SDL Window\n%s", SDL_GetError());
-    SDL_ShowCursor(SDL_DISABLE);
+    SDL_ShowCursor(config.mouse_select ? SDL_ENABLE : SDL_DISABLE);
+    init_mouse_cursors();
 
     // Create HW accelerated renderer, get screen resolution for geometry calculations
     Uint32 renderer_flags = SDL_RENDERER_ACCELERATED;
@@ -262,6 +276,90 @@ static void create_window()
     if (config.background_mode == BACKGROUND_TRANSPARENT)
         make_window_transparent();
 #endif
+}
+
+// A function to scale a cursor image to fit on a square transparent surface
+static SDL_Surface *scale_cursor_surface(SDL_Surface *surface, int size)
+{
+    // Preserve the aspect ratio of the original image
+    int width = size;
+    int height = size;
+    if (surface->w > surface->h)
+        height = size * surface->h / surface->w;
+    else if (surface->h > surface->w)
+        width = size * surface->w / surface->h;
+    if (width < 1)
+        width = 1;
+    if (height < 1)
+        height = 1;
+
+    SDL_Surface *scaled = SDL_CreateRGBSurfaceWithFormat(0, size, size, 32, SDL_PIXELFORMAT_ARGB8888);
+    if (scaled == NULL) {
+        log_error("Could not create mouse cursor surface\n%s", SDL_GetError());
+        return NULL;
+    }
+
+    // Center the scaled image on the square surface
+    SDL_Rect rect = { (size - width) / 2, (size - height) / 2, width, height };
+    SDL_BlitScaled(surface, NULL, scaled, &rect);
+    return scaled;
+}
+
+// A function to create a cursor from an image file, falling back to a system cursor
+static SDL_Cursor *load_mouse_cursor(const char *path, SDL_SystemCursor fallback)
+{
+    SDL_Cursor *cursor = NULL;
+    if (path != NULL) {
+        SDL_Surface *surface = IMG_Load(path);
+        if (surface == NULL)
+            log_error("Could not load mouse cursor image %s\n%s", path, IMG_GetError());
+        else {
+            if (config.mouse_icon_size > 0) {
+                SDL_Surface *scaled = scale_cursor_surface(surface, config.mouse_icon_size);
+                SDL_FreeSurface(surface);
+                surface = scaled;
+                if (surface != NULL)
+                    log_debug("Scaled mouse cursor image %s to %ix%i", path, surface->w, surface->h);
+            }
+            if (surface != NULL) {
+                cursor = SDL_CreateColorCursor(surface, surface->w / 2, surface->h / 2);
+                if (cursor == NULL)
+                    log_error("Could not create mouse cursor from %s\n%s", path, SDL_GetError());
+                SDL_FreeSurface(surface);
+            }
+        }
+    }
+    if (cursor == NULL)
+        cursor = SDL_CreateSystemCursor(fallback);
+    return cursor;
+}
+
+// A function to create the system cursors used by the launcher
+static void init_mouse_cursors()
+{
+    if (!config.mouse_select)
+        return;
+    cursor_default = load_mouse_cursor(config.mouse_default_icon, SDL_SYSTEM_CURSOR_ARROW);
+    cursor_hand = load_mouse_cursor(config.mouse_hand_icon, SDL_SYSTEM_CURSOR_HAND);
+    cursor_wait = load_mouse_cursor(config.mouse_wait_icon, SDL_SYSTEM_CURSOR_WAIT);
+    set_mouse_cursor(cursor_default);
+}
+
+// A function to set the active mouse cursor
+static void set_mouse_cursor(SDL_Cursor *cursor)
+{
+    if (cursor != NULL && SDL_GetCursor() != cursor)
+        SDL_SetCursor(cursor);
+}
+
+// A function to restore the cursor for the entry under the mouse
+static void restore_mouse_cursor()
+{
+    int x, y;
+    if (!config.mouse_select)
+        return;
+    SDL_GetMouseState(&x, &y);
+    set_mouse_cursor(select_entry_at(x, y) ? cursor_hand : cursor_default);
 }
 
 // A function to initialize the SDL_image library
@@ -325,7 +423,12 @@ static void cleanup()
     // Wait until all threads have completed
     SDL_WaitThread(Slideshowhread, NULL);
     SDL_WaitThread(clock_thread, NULL);
-    
+
+    // Free mouse cursors
+    SDL_FreeCursor(cursor_default);
+    SDL_FreeCursor(cursor_hand);
+    SDL_FreeCursor(cursor_wait);
+
     // Destroy renderer and window
     if (renderer != NULL) {
         SDL_DestroyRenderer(renderer);
@@ -358,6 +461,9 @@ static void cleanup()
     free(config.gamepad_mappings_file);
     free(config.startup_cmd);
     free(config.quit_cmd);
+    free(config.mouse_default_icon);
+    free(config.mouse_hand_icon);
+    free(config.mouse_wait_icon);
     free(highlight);
     free(scroll);
     free(screensaver);
@@ -405,6 +511,36 @@ static void cleanup()
 
     if (config.gamepad_enabled)
         disconnect_gamepad(-1, false, true);
+}
+
+// A function to select the visible entry at the given screen coordinates
+static bool select_entry_at(int x, int y)
+{
+    Entry *entry = current_menu->root_entry;
+    for (int i = 0; i < geo.num_buttons; i++) {
+        SDL_Rect *icon_rect = &entry->icon_rect;
+        SDL_Rect *text_rect = &entry->text_rect;
+        bool over_icon = x >= icon_rect->x && x < icon_rect->x + icon_rect->w &&
+                         y >= icon_rect->y && y < icon_rect->y + icon_rect->h;
+        bool over_text = config.titles_enabled &&
+                         x >= text_rect->x && x < text_rect->x + text_rect->w &&
+                         y >= text_rect->y && y < text_rect->y + text_rect->h;
+
+        // Select the entry if the cursor is over its icon or title
+        if (over_icon || over_text) {
+            if (entry != current_entry) {
+                current_entry = entry;
+                current_menu->highlight_position = (unsigned int) i;
+                if (config.highlight) {
+                    highlight->rect.x = entry->icon_rect.x - config.highlight_hpadding;
+                    highlight->rect.y = entry->icon_rect.y - config.highlight_vpadding;
+                }
+            }
+            return true;
+        }
+        entry = entry->next;
+    }
+    return false;
 }
 
 // A function to handle key presses from keyboard
@@ -1169,6 +1305,7 @@ static inline void post_launch()
         resume_slideshow();
     if (config.on_launch == ON_LAUNCH_BLANK)
         set_draw_color();
+    restore_mouse_cursor();
 
 #ifdef _WIN32
     SDL_EventState(SDL_SYSWMEVENT, SDL_DISABLE);
@@ -1367,9 +1504,32 @@ int main(int argc, char *argv[])
                     break;
                 
                 case SDL_MOUSEBUTTONDOWN:
-                    if (config.mouse_select && event.button.button == SDL_BUTTON_LEFT) {
+                    if (config.mouse_select && !state.screensaver_active) {
+                        if (event.button.button == SDL_BUTTON_LEFT) {
+                            ticks.last_input = ticks.main;
+                            if (select_entry_at(event.button.x, event.button.y)) {
+                                execute_command(current_entry->cmd);
+                                if (state.application_launching)
+                                    set_mouse_cursor(cursor_wait);
+                                else
+                                    restore_mouse_cursor();
+                            }
+                        }
+                        else if (event.button.button == SDL_BUTTON_RIGHT) {
+                            ticks.last_input = ticks.main;
+                            load_back_menu(current_menu);
+                            restore_mouse_cursor();
+                        }
+                    }
+                    break;
+
+                case SDL_MOUSEMOTION:
+                    if (config.mouse_select) {
                         ticks.last_input = ticks.main;
-                        execute_command(current_entry->cmd);
+                        if (!state.screensaver_active) {
+                            bool over_entry = select_entry_at(event.motion.x, event.motion.y);
+                            set_mouse_cursor(over_entry ? cursor_hand : cursor_default);
+                        }
                     }
                     break;
 
@@ -1445,6 +1605,7 @@ int main(int argc, char *argv[])
             state.application_launching = false;
             if (config.on_launch == ON_LAUNCH_BLANK)
                 set_draw_color();
+            restore_mouse_cursor();
         }
         if (state.application_running)
             SDL_Delay(APPLICATION_WAIT_PERIOD);

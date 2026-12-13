@@ -105,6 +105,10 @@ void debug_settings()
     DEBUG_BOOL(SETTING_WRAP_ENTRIES, config.wrap_entries);
     DEBUG_BOOL(SETTING_RESET_ON_BACK, config.reset_on_back);
     DEBUG_BOOL(SETTING_MOUSE_SELECT, config.mouse_select);
+    DEBUG_STR(SETTING_MOUSE_SELECT_DEFAULT_ICON, config.mouse_default_icon);
+    DEBUG_STR(SETTING_MOUSE_SELECT_HAND_ICON, config.mouse_hand_icon);
+    DEBUG_STR(SETTING_MOUSE_SELECT_WAIT_ICON, config.mouse_wait_icon);
+    DEBUG_INT(SETTING_MOUSE_SELECT_ICON_SIZE, config.mouse_icon_size);
     DEBUG_BOOL(SETTING_INHIBIT_OS_SCREENSAVER, config.inhibit_os_screensaver);
     DEBUG_STR(SETTING_STARTUP_CMD, config.startup_cmd);
     DEBUG_STR(SETTING_QUIT_CMD, config.quit_cmd);
